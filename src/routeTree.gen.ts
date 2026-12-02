@@ -11,9 +11,14 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
+import { Route as CashClosingRouteImport } from './routes/cash-closing'
+import { Route as CustomersRouteImport } from './routes/customers'
+import { Route as DailySummaryRouteImport } from './routes/daily-summary'
+import { Route as PurchaseOrderRouteImport } from './routes/purchase-order'
 import { Route as SalesRouteImport } from './routes/sales'
 import { Route as SalesHistoryRouteImport } from './routes/sales-history'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SetupRouteImport } from './routes/setup'
 import { Route as StockRouteImport } from './routes/stock'
 
 const IndexRoute = IndexRouteImport.update({
@@ -24,6 +29,26 @@ const IndexRoute = IndexRouteImport.update({
 const AnalyticsRoute = AnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CashClosingRoute = CashClosingRouteImport.update({
+  id: '/cash-closing',
+  path: '/cash-closing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CustomersRoute = CustomersRouteImport.update({
+  id: '/customers',
+  path: '/customers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DailySummaryRoute = DailySummaryRouteImport.update({
+  id: '/daily-summary',
+  path: '/daily-summary',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PurchaseOrderRoute = PurchaseOrderRouteImport.update({
+  id: '/purchase-order',
+  path: '/purchase-order',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SalesRoute = SalesRouteImport.update({
@@ -41,6 +66,11 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StockRoute = StockRouteImport.update({
   id: '/stock',
   path: '/stock',
@@ -50,50 +80,96 @@ const StockRoute = StockRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/analytics': typeof AnalyticsRoute
+  '/cash-closing': typeof CashClosingRoute
+  '/customers': typeof CustomersRoute
+  '/daily-summary': typeof DailySummaryRoute
+  '/purchase-order': typeof PurchaseOrderRoute
   '/sales': typeof SalesRoute
   '/sales-history': typeof SalesHistoryRoute
   '/settings': typeof SettingsRoute
+  '/setup': typeof SetupRoute
   '/stock': typeof StockRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/analytics': typeof AnalyticsRoute
+  '/cash-closing': typeof CashClosingRoute
+  '/customers': typeof CustomersRoute
+  '/daily-summary': typeof DailySummaryRoute
+  '/purchase-order': typeof PurchaseOrderRoute
   '/sales': typeof SalesRoute
   '/sales-history': typeof SalesHistoryRoute
   '/settings': typeof SettingsRoute
+  '/setup': typeof SetupRoute
   '/stock': typeof StockRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/analytics': typeof AnalyticsRoute
+  '/cash-closing': typeof CashClosingRoute
+  '/customers': typeof CustomersRoute
+  '/daily-summary': typeof DailySummaryRoute
+  '/purchase-order': typeof PurchaseOrderRoute
   '/sales': typeof SalesRoute
   '/sales-history': typeof SalesHistoryRoute
   '/settings': typeof SettingsRoute
+  '/setup': typeof SetupRoute
   '/stock': typeof StockRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/analytics' | '/sales' | '/sales-history' | '/settings' | '/stock'
+    | '/'
+    | '/analytics'
+    | '/cash-closing'
+    | '/customers'
+    | '/daily-summary'
+    | '/purchase-order'
+    | '/sales'
+    | '/sales-history'
+    | '/settings'
+    | '/setup'
+    | '/stock'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/analytics' | '/sales' | '/sales-history' | '/settings' | '/stock'
+  to:
+    | '/'
+    | '/analytics'
+    | '/cash-closing'
+    | '/customers'
+    | '/daily-summary'
+    | '/purchase-order'
+    | '/sales'
+    | '/sales-history'
+    | '/settings'
+    | '/setup'
+    | '/stock'
   id:
     | '__root__'
     | '/'
     | '/analytics'
+    | '/cash-closing'
+    | '/customers'
+    | '/daily-summary'
+    | '/purchase-order'
     | '/sales'
     | '/sales-history'
     | '/settings'
+    | '/setup'
     | '/stock'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AnalyticsRoute: typeof AnalyticsRoute
+  CashClosingRoute: typeof CashClosingRoute
+  CustomersRoute: typeof CustomersRoute
+  DailySummaryRoute: typeof DailySummaryRoute
+  PurchaseOrderRoute: typeof PurchaseOrderRoute
   SalesRoute: typeof SalesRoute
   SalesHistoryRoute: typeof SalesHistoryRoute
   SettingsRoute: typeof SettingsRoute
+  SetupRoute: typeof SetupRoute
   StockRoute: typeof StockRoute
 }
 
@@ -111,6 +187,34 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/analytics'
       preLoaderRoute: typeof AnalyticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cash-closing': {
+      id: '/cash-closing'
+      path: '/cash-closing'
+      fullPath: '/cash-closing'
+      preLoaderRoute: typeof CashClosingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/customers': {
+      id: '/customers'
+      path: '/customers'
+      fullPath: '/customers'
+      preLoaderRoute: typeof CustomersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/daily-summary': {
+      id: '/daily-summary'
+      path: '/daily-summary'
+      fullPath: '/daily-summary'
+      preLoaderRoute: typeof DailySummaryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/purchase-order': {
+      id: '/purchase-order'
+      path: '/purchase-order'
+      fullPath: '/purchase-order'
+      preLoaderRoute: typeof PurchaseOrderRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sales': {
@@ -134,6 +238,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/stock': {
       id: '/stock'
       path: '/stock'
@@ -147,9 +258,14 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AnalyticsRoute: AnalyticsRoute,
+  CashClosingRoute: CashClosingRoute,
+  CustomersRoute: CustomersRoute,
+  DailySummaryRoute: DailySummaryRoute,
+  PurchaseOrderRoute: PurchaseOrderRoute,
   SalesRoute: SalesRoute,
   SalesHistoryRoute: SalesHistoryRoute,
   SettingsRoute: SettingsRoute,
+  SetupRoute: SetupRoute,
   StockRoute: StockRoute,
 }
 export const routeTree = rootRouteImport

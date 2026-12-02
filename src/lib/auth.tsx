@@ -2,6 +2,7 @@ import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { isSupabaseConfigured, supabase } from "./supabase/client";
+import { isNetworkError, readCache, writeCache } from "./offline";
 import type { Tables } from "./supabase/types";
 
 export type Profile = Tables<"profiles">;
@@ -52,7 +53,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .maybeSingle()
       .then(({ data, error }) => {
         if (cancelled) return;
-        if (error) setProfileError("error");
+        // No internet: keep working with the profile seen last time on this device.
+        const offline =
+          error && isNetworkError(error) ? readCache<Profile>(`profile:${userId}`) : undefined;
+        if (data) writeCache(`profile:${userId}`, data);
+        if (offline) setProfile(offline);
+        else if (error) setProfileError("error");
         else if (!data) setProfileError("missing");
         else if (!data.active) setProfileError("inactive");
         else setProfile(data);

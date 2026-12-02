@@ -1,4 +1,11 @@
-import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, RotateCw } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  RotateCw,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -203,6 +210,42 @@ export function Section({
       </div>
       <CardContent className="p-5">{children}</CardContent>
     </Card>
+  );
+}
+
+/** Friendly "nothing here yet" box with one clear next step. */
+export function EmptyState({
+  icon: Icon,
+  title,
+  text,
+  action,
+  compact = false,
+}: {
+  icon: LucideIcon;
+  title: string;
+  text?: string | undefined;
+  action?: ReactNode;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col items-center gap-2 rounded-2xl border border-dashed bg-card/50 text-center",
+        compact ? "p-5" : "p-8",
+      )}
+    >
+      <div
+        className={cn(
+          "grid place-items-center rounded-full bg-primary/10 text-primary",
+          compact ? "size-10" : "size-14",
+        )}
+      >
+        <Icon className={compact ? "size-5" : "size-7"} aria-hidden />
+      </div>
+      <p className={cn("font-semibold", !compact && "text-lg")}>{title}</p>
+      {text && <p className="max-w-md text-sm text-muted-foreground">{text}</p>}
+      {action && <div className="mt-2 flex flex-wrap justify-center gap-2">{action}</div>}
+    </div>
   );
 }
 

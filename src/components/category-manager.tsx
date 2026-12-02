@@ -39,6 +39,7 @@ import {
   type CategoryNameError,
 } from "@/lib/categories";
 import { useI18n } from "@/lib/i18n";
+import { undoToast } from "@/lib/undo";
 
 /**
  * Name fields + save button for a category. Not a <form>: it is also used inside the
@@ -174,6 +175,7 @@ export function CategoriesDialog({ open, onClose }: { open: boolean; onClose: ()
   const categories = useCategories();
   const products = useProducts();
   const del = useDeleteCategory();
+  const restore = useSaveCategory();
   const [editing, setEditing] = useState<number | null>(null);
   const [toDelete, setToDelete] = useState<Category | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -182,8 +184,22 @@ export function CategoriesDialog({ open, onClose }: { open: boolean; onClose: ()
 
   const confirmDelete = () => {
     if (!toDelete) return;
+    const { name_fr, name_ar } = toDelete;
     del.mutate(toDelete.id, {
-      onSuccess: () => toast.success(tx("Catégorie supprimée", "تم حذف الصنف")),
+      // Only empty categories can be deleted, so undo = create it again with the same names.
+      onSuccess: () =>
+        undoToast(
+          tx("Catégorie supprimée", "تم حذف الصنف"),
+          () =>
+            restore.mutate(
+              { name_fr, name_ar },
+              {
+                onSuccess: () => toast.success(tx("Catégorie rétablie", "تمت استعادة الصنف")),
+                onError: (err) => toast.error(errorMessage(err, tx)),
+              },
+            ),
+          tx,
+        ),
       onError: (err) => toast.error(errorMessage(err, tx)),
       onSettled: () => setToDelete(null),
     });

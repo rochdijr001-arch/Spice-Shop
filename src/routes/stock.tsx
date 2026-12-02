@@ -1,8 +1,22 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDownUp, Pencil, Plus, Search, Tags } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+  ArrowDownUp,
+  FileUp,
+  ImagePlus,
+  Leaf,
+  PackagePlus,
+  Pencil,
+  Plus,
+  Search,
+  SearchX,
+  Tags,
+  X,
+} from "lucide-react";
 import {
   cloneElement,
   isValidElement,
+  useEffect,
   useId,
   useState,
   type FormEvent,
@@ -11,6 +25,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import {
+  EmptyState,
   ExpiryBadge,
   head,
   PageHeader,
@@ -19,6 +34,7 @@ import {
   StockBadge,
 } from "@/components/common";
 import { CategoriesDialog, CategoryEditor } from "@/components/category-manager";
+import { ImportDialog } from "@/components/import-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,6 +69,8 @@ import {
   useMovements,
   useProductCosts,
   useProducts,
+  invalidateAfterStockChange,
+  recordMovement,
   useRecordMovement,
   useSaveProduct,
   type Category,
@@ -66,10 +84,16 @@ import { catLabel } from "@/lib/categories";
 import { stockStatus } from "@/lib/calc";
 import { daysUntil, fmtDate, fmtDateTime, fmtDT, fmtWeight, parseDecimal } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { undoToast } from "@/lib/undo";
+import { removeImage, uploadImage } from "@/lib/images";
+import { matchScore } from "@/lib/search";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/stock")({
   head: () => head("Stock", "Produits, niveaux de stock, entrées, sorties, pertes et ajustements."),
+  // /stock?new=1 opens the "Nouveau produit" form straight away (empty-state buttons).
+  validateSearch: (s: Record<string, unknown>): { new?: true } =>
+    [true, "true", 1, "1"].includes(s["new"] as never) ? { new: true } : {},
   component: StockPage,
 });
 
@@ -112,6 +136,19 @@ function StockPage() {
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [moving, setMoving] = useState<Product | null>(null);
   const [catsOpen, setCatsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const openNew = Route.useSearch().new === true;
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!openNew) return;
+    if (isOwner) setEditing("new");
+    void navigate({ to: "/stock", search: {}, replace: true });
+  }, [openNew, isOwner, navigate]);
+  const clearFilters = () => {
+    setQ("");
+    setCat("all");
+    setAlertsOnly(false);
+  };
   // A deleted category must not leave the filter stuck on an empty list.
   const catFilter =
     cat === "all" || categories.data?.some((c) => String(c.id) === cat) ? cat : "all";
@@ -129,7 +166,7 @@ function StockPage() {
 
   const rows = (products.data ?? []).filter((p) => {
     if (catFilter !== "all" && String(p.category_id) !== catFilter) return false;
-    if (q && !`${p.name_fr} ${p.name_ar}`.toLowerCase().includes(q.toLowerCase())) return false;
+    if (q && matchScore(p, q) === 0) return false;
     if (
       alertsOnly &&
       stockStatus(p.stock_grams, p.min_stock_grams) === "ok" &&
@@ -154,6 +191,10 @@ function StockPage() {
         actions={
           isOwner && (
             <>
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <FileUp className="size-4" />
+                {tx("Importer", "استيراد")}
+              </Button>
               <Button variant="outline" onClick={() => setCatsOpen(true)}>
                 <Tags className="size-4" />
                 {tx("Catégories", "الأصناف")}
@@ -216,9 +257,43 @@ function StockPage() {
               </TableHeader>
               <TableBody>
                 {rows.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
-                      {tx("Aucun produit", "لا توجد منتجات")}
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={9} className="p-2">
+                      {(products.data ?? []).length === 0 ? (
+                        <EmptyState
+                          icon={PackagePlus}
+                          title={tx("Votre stock est vide", "المخزون فارغ")}
+                          text={tx(
+                            "Ajoutez vos épices une par une : nom, prix au kilo et quantité en stock.",
+                            "أضف التوابل واحدة تلو الأخرى: الاسم وسعر الكيلو والكمية.",
+                          )}
+                          action={
+                            isOwner && (
+                              <>
+                                <Button className="bg-spice" onClick={() => setEditing("new")}>
+                                  <Plus className="size-4" />
+                                  {tx("Ajouter mon premier produit", "إضافة أول منتج")}
+                                </Button>
+                                <Button variant="outline" onClick={() => setImportOpen(true)}>
+                                  <FileUp className="size-4" />
+                                  {tx("Importer depuis Excel", "استيراد من Excel")}
+                                </Button>
+                              </>
+                            )
+                          }
+                        />
+                      ) : (
+                        <EmptyState
+                          compact
+                          icon={SearchX}
+                          title={tx("Aucun produit ne correspond", "لا يوجد منتج مطابق")}
+                          action={
+                            <Button variant="outline" onClick={clearFilters}>
+                              {tx("Effacer les filtres", "مسح المرشحات")}
+                            </Button>
+                          }
+                        />
+                      )}
                     </TableCell>
                   </TableRow>
                 )}
@@ -302,7 +377,10 @@ function StockPage() {
                 {movements.data?.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={6} className="py-6 text-center text-muted-foreground">
-                      {tx("Aucun mouvement", "لا توجد حركات")}
+                      {tx(
+                        "Aucun mouvement. Le bouton « Mouvement » d'un produit enregistre une réception, une perte ou un inventaire.",
+                        "لا توجد حركات. زر «حركة» لكل منتج يسجل استلاما أو خسارة أو جردا.",
+                      )}
                     </TableCell>
                   </TableRow>
                 )}
@@ -351,6 +429,7 @@ function StockPage() {
         />
       )}
       {isOwner && <CategoriesDialog open={catsOpen} onClose={() => setCatsOpen(false)} />}
+      {isOwner && <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />}
       {moving && <MovementDialog product={moving} onClose={() => setMoving(null)} />}
     </div>
   );
@@ -386,11 +465,24 @@ function ProductDialog({
     wholesale: product ? dtStr(product.wholesale_price_per_kg) : "",
     expiry_date: product?.expiry_date ?? "",
     active: product?.active ?? true,
+    aliases: product?.aliases ?? "",
+    pinned: product?.pinned ?? false,
   });
+  // Photo: the saved URL, or a new file chosen (uploaded on save), or removed.
+  const [imageUrl, setImageUrl] = useState<string | null>(product?.image_url ?? null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const chooseImage = (file: File | null) => {
+    if (preview) URL.revokeObjectURL(preview);
+    setImageFile(file);
+    setPreview(file ? URL.createObjectURL(file) : null);
+    if (!file) setImageUrl(null);
+  };
   const [creatingCat, setCreatingCat] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     const num = (s: string) => (s.trim() === "" ? 0 : parseDecimal(s));
     const nums = {
@@ -422,7 +514,22 @@ function ProductDialog({
       wholesale_price_per_kg: nums.wholesale || nums.retail,
       expiry_date: f.expiry_date || null,
       active: f.active,
+      aliases: f.aliases.trim(),
+      pinned: f.pinned,
+      image_url: imageUrl,
     };
+    if (imageFile) {
+      setUploading(true);
+      try {
+        input.image_url = await uploadImage(imageFile);
+      } catch (err) {
+        toast.error(errorMessage(err, tx));
+        return;
+      } finally {
+        setUploading(false);
+      }
+    }
+    const oldImage = product?.image_url ?? null;
     save.mutate(
       {
         ...(product ? { id: product.id } : {}),
@@ -431,10 +538,14 @@ function ProductDialog({
       },
       {
         onSuccess: () => {
+          if (oldImage && oldImage !== input.image_url) void removeImage(oldImage);
           toast.success(tx("Produit enregistré", "تم حفظ المنتج"));
           onClose();
         },
-        onError: (err) => toast.error(errorMessage(err, tx)),
+        onError: (err) => {
+          if (imageFile) void removeImage(input.image_url);
+          toast.error(errorMessage(err, tx));
+        },
       },
     );
   };
@@ -449,13 +560,57 @@ function ProductDialog({
               : tx("Nouveau produit", "منتج جديد")}
           </DialogTitle>
         </DialogHeader>
-        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <form onSubmit={(e) => void submit(e)} className="grid gap-3 sm:grid-cols-2">
           <Field label={tx("Nom (français)", "الاسم (فرنسية)")} className="sm:col-span-2">
             <Input value={f.name_fr} onChange={(e) => set("name_fr", e.target.value)} required />
           </Field>
           <Field label={tx("Nom (arabe)", "الاسم (عربية)")} className="sm:col-span-2">
             <Input value={f.name_ar} onChange={(e) => set("name_ar", e.target.value)} dir="rtl" />
           </Field>
+          <Field
+            label={tx("Autres noms (pour la recherche)", "أسماء أخرى (للبحث)")}
+            className="sm:col-span-2"
+          >
+            <Input
+              value={f.aliases}
+              onChange={(e) => set("aliases", e.target.value)}
+              placeholder={tx("ex. kammoun, cumin, كمون", "مثال: كمون، kammoun، cumin")}
+            />
+          </Field>
+          <div className="flex items-center gap-3 sm:col-span-2">
+            <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl border bg-muted text-muted-foreground">
+              {preview || imageUrl ? (
+                <img src={preview ?? imageUrl ?? ""} alt="" className="size-full object-cover" />
+              ) : (
+                <Leaf className="size-8" aria-hidden />
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" asChild>
+                <label className="cursor-pointer">
+                  <ImagePlus className="size-4" />
+                  {preview || imageUrl
+                    ? tx("Changer la photo", "تغيير الصورة")
+                    : tx("Ajouter une photo", "إضافة صورة")}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      chooseImage(e.target.files?.[0] ?? null);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </Button>
+              {(preview || imageUrl) && (
+                <Button type="button" variant="ghost" onClick={() => chooseImage(null)}>
+                  <X className="size-4" />
+                  {tx("Retirer", "حذف")}
+                </Button>
+              )}
+            </div>
+          </div>
           <Field label={tx("Catégorie", "الصنف")}>
             <Select
               value={f.category_id}
@@ -571,6 +726,10 @@ function ProductDialog({
             <Switch checked={f.active} onCheckedChange={(v) => set("active", v)} />
             {tx("Actif (proposé à la caisse)", "نشط (يظهر في نقطة البيع)")}
           </label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <Switch checked={f.pinned} onCheckedChange={(v) => set("pinned", v)} />
+            {tx("Épinglé dans les Favoris de la caisse", "مثبت في مفضلة نقطة البيع")}
+          </label>
           {product && (
             <p className="text-xs text-muted-foreground sm:col-span-2">
               {tx(
@@ -583,7 +742,7 @@ function ProductDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {tx("Annuler", "إلغاء")}
             </Button>
-            <Button type="submit" className="bg-spice" disabled={save.isPending}>
+            <Button type="submit" className="bg-spice" disabled={save.isPending || uploading}>
               {tx("Enregistrer", "حفظ")}
             </Button>
           </DialogFooter>
@@ -595,6 +754,8 @@ function ProductDialog({
 
 function MovementDialog({ product, onClose }: { product: Product; onClose: () => void }) {
   const { tx, lang } = useI18n();
+  const name = (p: Product) => (lang === "ar" && p.name_ar ? p.name_ar : p.name_fr);
+  const qc = useQueryClient();
   const record = useRecordMovement();
   const [type, setType] = useState<"in" | "out" | "loss" | "adjustment">("in");
   const [qty, setQty] = useState("");
@@ -629,9 +790,28 @@ function MovementDialog({ product, onClose }: { product: Product; onClose: () =>
         ...(note.trim() ? { note: note.trim() } : {}),
       },
       {
-        onSuccess: () => {
-          toast.success(tx("Mouvement enregistré", "تم تسجيل الحركة"));
+        onSuccess: (m) => {
           onClose();
+          // Undo = the opposite movement, so the history keeps both lines.
+          const delta = m.grams;
+          if (delta === 0) return void toast.success(tx("Mouvement enregistré", "تم تسجيل الحركة"));
+          undoToast(
+            tx("Mouvement enregistré", "تم تسجيل الحركة"),
+            () =>
+              void recordMovement({
+                productId: product.id,
+                type: delta > 0 ? "out" : "in",
+                grams: Math.abs(delta),
+                note: tx("Annulation du mouvement", "إلغاء الحركة"),
+              })
+                .then(() => {
+                  invalidateAfterStockChange(qc);
+                  toast.success(tx("Mouvement annulé", "تم إلغاء الحركة"));
+                })
+                .catch((err: unknown) => toast.error(errorMessage(err, tx))),
+            tx,
+            `${name(product)} : ${delta > 0 ? "+" : ""}${fmtWeight(delta)}`,
+          );
         },
         onError: (err) => toast.error(errorMessage(err, tx)),
       },

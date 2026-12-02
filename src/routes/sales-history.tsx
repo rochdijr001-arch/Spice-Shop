@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { SearchX, ShoppingCart } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { head, PageHeader, QueryState, Section } from "@/components/common";
+import { EmptyState, head, Kpi, PageHeader, QueryState, Section } from "@/components/common";
 import { payLabel, ReceiptDialog } from "@/components/receipt";
 import {
   AlertDialog,
@@ -56,8 +57,16 @@ function History() {
     s.status === "completed" &&
     (isOwner || (s.cashier_id === session?.user.id && dayKey(new Date(s.sale_date)) === today));
 
+  // Cashier mode: only the cashier's own sales of today.
+  const visible = (sales.data ?? []).filter(
+    (x) =>
+      isOwner || (x.cashier_id === session?.user.id && dayKey(new Date(x.sale_date)) === today),
+  );
+  const done = visible.filter((x) => x.status === "completed");
+  const sum = (list: Sale[]) => list.reduce((a, x) => a + x.total, 0);
   const needle = q.trim().toLowerCase();
-  const rows = (sales.data ?? []).filter(
+  const filtered = status !== "all" || needle !== "";
+  const rows = visible.filter(
     (x) =>
       (status === "all" || x.status === status) &&
       (!needle ||
@@ -100,7 +109,11 @@ function History() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader
-        title={tx("Historique des ventes", "سجل المبيعات")}
+        title={
+          isOwner
+            ? tx("Historique des ventes", "سجل المبيعات")
+            : tx("Mes ventes du jour", "مبيعاتي اليوم")
+        }
         actions={
           <>
             <Select value={status} onValueChange={(v) => setStatus(v as typeof status)}>
@@ -123,89 +136,135 @@ function History() {
           </>
         }
       />
+      {!isOwner && sales.data && (
+        <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Kpi label={tx("Ventes", "المبيعات")} value={String(done.length)} />
+          <Kpi label={tx("Total encaissé", "المجموع")} value={fmtDT(sum(done))} tone="primary" />
+          <Kpi
+            label={tx("Espèces", "نقدا")}
+            value={fmtDT(sum(done.filter((x) => x.payment_method === "cash")))}
+          />
+          <Kpi
+            label={tx("Carte / crédit", "بطاقة / دين")}
+            value={fmtDT(sum(done.filter((x) => x.payment_method !== "cash")))}
+          />
+        </div>
+      )}
       <Section
         title={sales.data ? `${rows.length} ${tx("ventes", "عملية")}` : tx("Ventes", "المبيعات")}
       >
         <QueryState query={sales} rows={8}>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>N°</TableHead>
-                  <TableHead>{tx("Date", "التاريخ")}</TableHead>
-                  <TableHead>{tx("Articles", "المواد")}</TableHead>
-                  <TableHead>{tx("Paiement", "الدفع")}</TableHead>
-                  <TableHead className="text-end">{tx("Total", "المجموع")}</TableHead>
-                  <TableHead>{tx("Statut", "الحالة")}</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                      {tx("Aucune vente", "لا توجد مبيعات")}
-                    </TableCell>
-                  </TableRow>
+          {rows.length === 0 ? (
+            filtered && visible.length > 0 ? (
+              <EmptyState
+                compact
+                icon={SearchX}
+                title={tx("Aucune vente ne correspond", "لا توجد عملية مطابقة")}
+                action={
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setQ("");
+                      setStatus("all");
+                    }}
+                  >
+                    {tx("Effacer les filtres", "مسح المرشحات")}
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={ShoppingCart}
+                title={
+                  isOwner
+                    ? tx("Aucune vente pour l'instant", "لا توجد مبيعات بعد")
+                    : tx("Aucune vente aujourd'hui", "لا توجد مبيعات اليوم")
+                }
+                text={tx(
+                  "Les ventes validées à la caisse apparaîtront ici, avec leur reçu.",
+                  "ستظهر هنا المبيعات المسجلة في نقطة البيع مع وصلها.",
                 )}
-                {rows.map((x) => (
-                  <TableRow key={x.id}>
-                    <TableCell className="font-mono text-xs">{saleNo(x.sale_number)}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {fmtDateTime(x.sale_date)}
-                      {x.cashier?.full_name && (
-                        <div className="text-xs text-muted-foreground">{x.cashier.full_name}</div>
-                      )}
-                    </TableCell>
-                    <TableCell className="max-w-64 truncate text-sm">
-                      {x.items
-                        .map((l) => (lang === "ar" && l.name_ar ? l.name_ar : l.name_fr))
-                        .join(", ")}
-                    </TableCell>
-                    <TableCell>
-                      {payLabel(x.payment_method, tx)}
-                      {x.price_type === "wholesale" && (
-                        <Badge variant="outline" className="ms-1">
-                          {tx("Gros", "جملة")}
-                        </Badge>
-                      )}
-                      {x.customer ? (
-                        <div className="text-xs text-muted-foreground">{x.customer.name}</div>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-end font-medium">
-                      {fmtDT(x.total)}
-                    </TableCell>
-                    <TableCell>{badge(x.status)}</TableCell>
-                    <TableCell className="whitespace-nowrap text-end">
-                      <Button size="sm" variant="ghost" onClick={() => setReceipt(x)}>
-                        {tx("Reçu", "وصل")}
-                      </Button>
-                      {canReverse(x) && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setConfirm({ sale: x, kind: "return" })}
-                          >
-                            {tx("Retour", "إرجاع")}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-destructive"
-                            onClick={() => setConfirm({ sale: x, kind: "cancel" })}
-                          >
-                            {tx("Annuler", "إلغاء")}
-                          </Button>
-                        </>
-                      )}
-                    </TableCell>
+                action={
+                  <Button asChild className="bg-spice">
+                    <Link to="/sales">{tx("Aller à la caisse", "الذهاب إلى نقطة البيع")}</Link>
+                  </Button>
+                }
+              />
+            )
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>N°</TableHead>
+                    <TableHead>{tx("Date", "التاريخ")}</TableHead>
+                    <TableHead>{tx("Articles", "المواد")}</TableHead>
+                    <TableHead>{tx("Paiement", "الدفع")}</TableHead>
+                    <TableHead className="text-end">{tx("Total", "المجموع")}</TableHead>
+                    <TableHead>{tx("Statut", "الحالة")}</TableHead>
+                    <TableHead />
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((x) => (
+                    <TableRow key={x.id}>
+                      <TableCell className="font-mono text-xs">{saleNo(x.sale_number)}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {fmtDateTime(x.sale_date)}
+                        {x.cashier?.full_name && (
+                          <div className="text-xs text-muted-foreground">{x.cashier.full_name}</div>
+                        )}
+                      </TableCell>
+                      <TableCell className="max-w-64 truncate text-sm">
+                        {x.items
+                          .map((l) => (lang === "ar" && l.name_ar ? l.name_ar : l.name_fr))
+                          .join(", ")}
+                      </TableCell>
+                      <TableCell>
+                        {payLabel(x.payment_method, tx)}
+                        {x.price_type === "wholesale" && (
+                          <Badge variant="outline" className="ms-1">
+                            {tx("Gros", "جملة")}
+                          </Badge>
+                        )}
+                        {x.customer ? (
+                          <div className="text-xs text-muted-foreground">{x.customer.name}</div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-end font-medium">
+                        {fmtDT(x.total)}
+                      </TableCell>
+                      <TableCell>{badge(x.status)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-end">
+                        <Button size="sm" variant="ghost" onClick={() => setReceipt(x)}>
+                          {tx("Reçu", "وصل")}
+                        </Button>
+                        {canReverse(x) && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setConfirm({ sale: x, kind: "return" })}
+                            >
+                              {tx("Retour", "إرجاع")}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="text-destructive"
+                              onClick={() => setConfirm({ sale: x, kind: "cancel" })}
+                            >
+                              {tx("Annuler", "إلغاء")}
+                            </Button>
+                          </>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </QueryState>
       </Section>
       <ReceiptDialog sale={receipt} onClose={() => setReceipt(null)} />

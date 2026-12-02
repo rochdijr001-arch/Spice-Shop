@@ -1,8 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Lock } from "lucide-react";
+import { Download, Lock } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { head, PageHeader, QueryState, Section } from "@/components/common";
+import { LogoField } from "@/components/logo-field";
+import { PreferencesForm } from "@/components/preferences-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +33,9 @@ import {
   useUpdateShopSettings,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { exportBackup } from "@/lib/backup";
+import { dayKey } from "@/lib/format";
+import { removeImage } from "@/lib/images";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/settings")({
@@ -54,8 +59,12 @@ function SettingsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       <PageHeader title={tx("Paramètres", "الإعدادات")} />
+      <Section title={tx("Mes préférences", "تفضيلاتي")}>
+        <PreferencesForm />
+      </Section>
       <ShopForm />
       <Team />
+      <Backup />
     </div>
   );
 }
@@ -65,6 +74,8 @@ function ShopForm() {
   const shop = useShopSettings();
   const save = useUpdateShopSettings();
   const [f, setF] = useState({ name: "", address: "", phone: "", tax_id: "", receipt_footer: "" });
+  const [logo, setLogo] = useState<string | null>(null);
+  const [width, setWidth] = useState<58 | 80>(80);
   useEffect(() => {
     if (shop.data)
       setF({
@@ -74,6 +85,10 @@ function ShopForm() {
         tax_id: shop.data.tax_id,
         receipt_footer: shop.data.receipt_footer,
       });
+    if (shop.data) {
+      setLogo(shop.data.logo_url);
+      setWidth(shop.data.receipt_width === 58 ? 58 : 80);
+    }
   }, [shop.data]);
 
   const submit = (e: FormEvent) => {
@@ -87,9 +102,15 @@ function ShopForm() {
         phone: f.phone.trim(),
         tax_id: f.tax_id.trim(),
         receipt_footer: f.receipt_footer.trim(),
+        logo_url: logo,
+        ...(width !== (shop.data?.receipt_width ?? 80) ? { receipt_width: width } : {}),
       },
       {
-        onSuccess: () => toast.success(tx("Paramètres enregistrés", "تم حفظ الإعدادات")),
+        onSuccess: () => {
+          const old = shop.data?.logo_url;
+          if (old && old !== logo) void removeImage(old);
+          toast.success(tx("Paramètres enregistrés", "تم حفظ الإعدادات"));
+        },
         onError: (err) => toast.error(errorMessage(err, tx)),
       },
     );
@@ -118,6 +139,12 @@ function ShopForm() {
           </p>
         ) : (
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5 sm:col-span-2">
+              <span className="text-sm font-medium">
+                {tx("Logo (sur les reçus)", "الشعار (على الوصل)")}
+              </span>
+              <LogoField value={logo} onChange={setLogo} />
+            </div>
             {field("name", tx("Nom", "الاسم"))}
             {field("phone", tx("Téléphone", "الهاتف"), "ltr")}
             {field("address", tx("Adresse", "العنوان"))}
@@ -125,6 +152,35 @@ function ShopForm() {
             <div className="sm:col-span-2">
               {field("receipt_footer", tx("Message en bas du reçu", "رسالة أسفل الوصل"))}
             </div>
+            <fieldset className="space-y-1.5 sm:col-span-2">
+              <legend className="text-sm font-medium">
+                {tx("Largeur du papier de l'imprimante à tickets", "عرض ورق طابعة الوصولات")}
+              </legend>
+              <div className="flex gap-2">
+                {([80, 58] as const).map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    aria-pressed={width === w}
+                    onClick={() => setWidth(w)}
+                    className={
+                      "h-11 rounded-xl border px-5 text-sm font-semibold transition " +
+                      (width === w
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "hover:bg-muted")
+                    }
+                  >
+                    {w} mm
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {tx(
+                  "80 mm : la plupart des imprimantes de caisse. 58 mm : petites imprimantes portables.",
+                  "80 مم: أغلب طابعات الصندوق. 58 مم: الطابعات الصغيرة المحمولة.",
+                )}
+              </p>
+            </fieldset>
             <div className="sm:col-span-2">
               <Button type="submit" className="bg-spice" disabled={save.isPending}>
                 {tx("Enregistrer", "حفظ")}
@@ -209,6 +265,38 @@ function Team() {
           )}
         </p>
       </QueryState>
+    </Section>
+  );
+}
+
+function Backup() {
+  const { tx } = useI18n();
+  const [progress, setProgress] = useState<string | null>(null);
+  const run = async () => {
+    setProgress("…");
+    try {
+      const n = await exportBackup(dayKey(new Date()), tx, (d, t) => setProgress(`${d}/${t}`));
+      toast.success(tx(`Sauvegarde téléchargée (${n} lignes)`, `تم تنزيل النسخة (${n} سطر)`));
+    } catch (err) {
+      toast.error(errorMessage(err, tx));
+    } finally {
+      setProgress(null);
+    }
+  };
+  return (
+    <Section title={tx("Sauvegarde", "النسخ الاحتياطي")}>
+      <p className="mb-3 text-sm text-muted-foreground">
+        {tx(
+          "Téléchargez toutes vos données (produits, ventes, stock, clients, crédits, dépenses, clôtures) dans un fichier Excel. À faire une fois par semaine et à garder sur une clé USB ou dans Google Drive.",
+          "نزّل كل بياناتك (المنتجات، المبيعات، المخزون، الحرفاء، الديون، المصاريف، الغلق) في ملف Excel. مرة في الأسبوع واحفظه في مفتاح USB أو Google Drive.",
+        )}
+      </p>
+      <Button variant="outline" onClick={() => void run()} disabled={progress !== null}>
+        <Download className="size-4" />
+        {progress
+          ? `${tx("Préparation", "جار التحضير")} ${progress}`
+          : tx("Exporter toutes les données (Excel)", "تصدير كل البيانات (Excel)")}
+      </Button>
     </Section>
   );
 }

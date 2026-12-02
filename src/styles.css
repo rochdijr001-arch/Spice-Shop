@@ -132,6 +132,19 @@
   }
 }
 
+/* "Grand texte" preference: every rem-based size grows by about 20 %. */
+html.large-text {
+  font-size: 118.75%;
+}
+
+/* Toasts stay clickable above an open dialog (the receipt), so "Annuler" always works. */
+[data-sonner-toaster] {
+  z-index: 100 !important;
+}
+[data-sonner-toast] {
+  pointer-events: auto !important;
+}
+
 [dir="rtl"] body {
   font-family: "Noto Kufi Arabic", "DM Sans", sans-serif;
 }
@@ -140,18 +153,47 @@
   background-image: var(--gradient-spice);
 }
 
-@media print {
-  body * {
-    visibility: hidden;
-  }
-  .print-area,
-  .print-area * {
-    visibility: visible;
-  }
+/* Printed copy of the receipt (src/components/receipt.tsx): only exists on paper. */
+@media screen {
   .print-area {
-    position: fixed;
-    inset: 0;
-    padding: 1rem;
+    display: none !important;
+  }
+}
+
+@media print {
+  /* A receipt is open: print the receipt alone, nothing else taking room on the roll. */
+  body:has(> .print-area) > *:not(.print-area) {
+    display: none !important;
+  }
+  /* Thermal paper: 58 mm or 80 mm wide (Paramètres), black on white, no page margins. */
+  .print-area {
+    width: var(--receipt-width, 80mm);
+    padding: 2mm 3mm;
+    background: white;
+    color: black !important;
+    font-size: var(--receipt-font, 12px);
+    line-height: 1.3;
+  }
+  .print-area .text-xs {
+    font-size: 0.9em;
+  }
+  .print-area .text-lg {
+    font-size: 1.25em;
+  }
+  .print-area img {
+    max-height: 18mm;
+  }
+  .print-area * {
+    color: black !important;
+    border-color: black !important;
+  }
+  /* Full-page reports (bon de commande, clôture, résumé): print the page without the app around it. */
+  .group.peer[data-variant],
+  [data-print="hide"],
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+  body {
     background: white;
   }
 }

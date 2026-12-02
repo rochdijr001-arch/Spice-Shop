@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Coins,
   Lock,
@@ -56,6 +56,7 @@ import { useAuth } from "@/lib/auth";
 import { marginPct, stockStatus } from "@/lib/calc";
 import { dayKey, fmtDate, fmtDT, fmtWeight, parseDay, parseDecimal } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { undoToast } from "@/lib/undo";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/analytics")({
@@ -283,11 +284,25 @@ function Analytics() {
 
 // ------------------------------------------------------------------ shared pieces
 
-function Empty({ children }: { children: ReactNode }) {
+/** "Nothing here" note, with a button to the page that fills it (till or stock). */
+function Empty({ children, to }: { children: ReactNode; to?: "sales" | "stock" }) {
+  const { tx } = useI18n();
   return (
-    <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-      {children}
-    </p>
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+      <p>{children}</p>
+      {to === "sales" && (
+        <Button asChild size="sm" variant="outline">
+          <Link to="/sales">{tx("Ouvrir la caisse", "فتح نقطة البيع")}</Link>
+        </Button>
+      )}
+      {to === "stock" && (
+        <Button asChild size="sm" variant="outline">
+          <Link to="/stock" search={{ new: true }}>
+            {tx("Ajouter un produit", "إضافة منتج")}
+          </Link>
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -528,7 +543,9 @@ function SalesTab({
         action={<GranularityToggle value={g} onChange={setG} />}
       >
         {k.orders === 0 ? (
-          <Empty>{tx("Aucune vente sur la période.", "لا توجد مبيعات في هذه الفترة.")}</Empty>
+          <Empty to="sales">
+            {tx("Aucune vente sur la période.", "لا توجد مبيعات في هذه الفترة.")}
+          </Empty>
         ) : (
           <TimeBars
             data={buckets.map((b) => ({ label: b.label, value: b.revenue }))}
@@ -547,7 +564,9 @@ function SalesTab({
       </div>
       <Section title={tx("Ventes par catégorie", "المبيعات حسب الصنف")}>
         {catBars.length === 0 ? (
-          <Empty>{tx("Aucune vente sur la période.", "لا توجد مبيعات في هذه الفترة.")}</Empty>
+          <Empty to="sales">
+            {tx("Aucune vente sur la période.", "لا توجد مبيعات في هذه الفترة.")}
+          </Empty>
         ) : (
           <RankBars
             data={catBars}
@@ -574,7 +593,9 @@ function SalesTab({
           }
         >
           {best.length === 0 ? (
-            <Empty>{tx("Aucune vente sur la période.", "لا توجد مبيعات في هذه الفترة.")}</Empty>
+            <Empty to="sales">
+              {tx("Aucune vente sur la période.", "لا توجد مبيعات في هذه الفترة.")}
+            </Empty>
           ) : (
             <ProductTable
               rows={best.map((x) => ({
@@ -656,7 +677,7 @@ function SlowMovers({
       {!products ? (
         <p className="text-sm text-muted-foreground">…</p>
       ) : rows.length === 0 ? (
-        <Empty>{tx("Aucun produit", "لا توجد منتجات")}</Empty>
+        <Empty to="stock">{tx("Aucun produit", "لا توجد منتجات")}</Empty>
       ) : (
         <ProductTable rows={rows} />
       )}
@@ -787,7 +808,9 @@ function ProfitTab({
         action={<GranularityToggle value={g} onChange={setG} />}
       >
         {k.orders === 0 ? (
-          <Empty>{tx("Aucune vente sur la période.", "لا توجد مبيعات في هذه الفترة.")}</Empty>
+          <Empty to="sales">
+            {tx("Aucune vente sur la période.", "لا توجد مبيعات في هذه الفترة.")}
+          </Empty>
         ) : (
           <TimeBars
             data={buckets.map((b) => ({ label: b.label, value: b.gross_profit }))}
@@ -803,7 +826,9 @@ function ProfitTab({
         )}
       >
         {products.length === 0 ? (
-          <Empty>{tx("Aucune vente sur la période.", "لا توجد مبيعات في هذه الفترة.")}</Empty>
+          <Empty to="sales">
+            {tx("Aucune vente sur la période.", "لا توجد مبيعات في هذه الفترة.")}
+          </Empty>
         ) : (
           <div className="overflow-x-auto">
             <Table>
@@ -932,7 +957,20 @@ function ExpensesCard({ range }: { range: Range }) {
                     aria-label={tx("Supprimer", "حذف")}
                     disabled={del.isPending}
                     onClick={() =>
-                      del.mutate(x.id, { onError: (err) => toast.error(errorMessage(err, tx)) })
+                      del.mutate(x.id, {
+                        onSuccess: () =>
+                          undoToast(
+                            tx("Dépense supprimée", "تم حذف المصروف"),
+                            () =>
+                              add.mutate(
+                                { expense_date: x.expense_date, label: x.label, amount: x.amount },
+                                { onError: (err) => toast.error(errorMessage(err, tx)) },
+                              ),
+                            tx,
+                            `${x.label} · ${fmtDT(x.amount)}`,
+                          ),
+                        onError: (err) => toast.error(errorMessage(err, tx)),
+                      })
                     }
                   >
                     <Trash2 className="size-3" />
@@ -1016,7 +1054,7 @@ function StockTab({
       </div>
       <Section title={tx("Stock par produit (kg)", "المخزون حسب المنتج (كغ)")}>
         {bars.length === 0 ? (
-          <Empty>{tx("Aucun produit", "لا توجد منتجات")}</Empty>
+          <Empty to="stock">{tx("Aucun produit", "لا توجد منتجات")}</Empty>
         ) : (
           <RankBars
             data={bars}
@@ -1028,7 +1066,7 @@ function StockTab({
       </Section>
       <Section title={tx("Rotation et stock dormant", "الدوران والمخزون الراكد")}>
         {active.length === 0 ? (
-          <Empty>{tx("Aucun produit", "لا توجد منتجات")}</Empty>
+          <Empty to="stock">{tx("Aucun produit", "لا توجد منتجات")}</Empty>
         ) : (
           <div className="overflow-x-auto">
             <Table>
@@ -1190,7 +1228,7 @@ function CustomersTab({ data }: { data: SalesAnalytics }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title={tx("Meilleurs clients (période)", "أفضل الحرفاء (الفترة)")}>
           {data.customers.length === 0 ? (
-            <Empty>
+            <Empty to="sales">
               {tx(
                 "Aucune vente à un client nommé sur la période.",
                 "لا توجد مبيعات لحريف مسمى في هذه الفترة.",

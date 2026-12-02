@@ -12,7 +12,8 @@ import { useEffect, type ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { AuthGate } from "@/components/auth-gate";
 import { AuthProvider } from "@/lib/auth";
-import { I18nProvider } from "@/lib/i18n";
+import { I18nProvider, useI18n } from "@/lib/i18n";
+import { PreferencesProvider } from "@/lib/preferences";
 import { Toaster } from "@/components/ui/sonner";
 
 import appCss from "../styles.css?url";
@@ -99,6 +100,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      // Installable app (PWA): colour of the title bar, name under the icon on iPhone/iPad.
+      { name: "theme-color", content: "#c2410c" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "Spice Shop" },
     ],
     links: [
       {
@@ -106,6 +112,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -134,20 +142,40 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Toasts on the product side of the screen, never over the cart's pay button. */
+function AppToaster() {
+  const { dir } = useI18n();
+  return <Toaster richColors dir={dir} position={dir === "rtl" ? "bottom-right" : "bottom-left"} />;
+}
+
+/** Service worker of the installable app (built by vite-plugin-pwa, production only). */
+function useServiceWorker() {
+  useEffect(() => {
+    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+    const register = () =>
+      void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
+    if (document.readyState === "complete") register();
+    else window.addEventListener("load", register, { once: true });
+  }, []);
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useServiceWorker();
 
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <I18nProvider>
         <AuthProvider>
-          <AuthGate>
-            <AppShell>
-              <Outlet />
-            </AppShell>
-          </AuthGate>
-          <Toaster richColors />
+          <PreferencesProvider>
+            <AuthGate>
+              <AppShell>
+                <Outlet />
+              </AppShell>
+            </AuthGate>
+            <AppToaster />
+          </PreferencesProvider>
         </AuthProvider>
       </I18nProvider>
     </QueryClientProvider>

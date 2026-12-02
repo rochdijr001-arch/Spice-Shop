@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   cartTotals,
+  cashSuggestions,
+  changeDue,
+  gramsForAmount,
+  pickFavorites,
   lineTotal,
   marginPct,
   profitSummary,
@@ -66,5 +70,36 @@ describe("stock status", () => {
     expect(stockStatus(1000, 1000)).toBe("low");
     expect(stockStatus(1400, 1000)).toBe("reorder");
     expect(stockStatus(2000, 1000)).toBe("ok");
+  });
+});
+
+describe("par montant, monnaie, favoris", () => {
+  it("turns an amount in DT into grams", () => {
+    expect(gramsForAmount(5, 45)).toBe(111);
+    expect(gramsForAmount(10, 40)).toBe(250);
+    expect(lineTotal(gramsForAmount(10, 40), 40)).toBe(10);
+    expect(gramsForAmount(5, 0)).toBe(0);
+    expect(gramsForAmount(-1, 20)).toBe(0);
+  });
+  it("computes change and what is still missing", () => {
+    expect(changeDue(20, 7.35)).toBe(12.65);
+    expect(changeDue(5, 7.35)).toBe(-2.35);
+  });
+  it("suggests Tunisian notes for the amount received", () => {
+    expect(cashSuggestions(7.35)).toEqual([7.35, 8, 10, 20, 50]);
+    expect(cashSuggestions(20)).toEqual([20, 50, 100]);
+    expect(cashSuggestions(0)).toEqual([]);
+  });
+  it("puts pinned products first, then the best sellers", () => {
+    const p = (id: string, pinned = false, active = true) => ({ id, pinned, active });
+    const products = [p("a"), p("b", true), p("c"), p("d", false, false), p("e")];
+    const sales = new Map([
+      ["a", 3],
+      ["c", 9],
+      ["d", 50],
+      ["b", 1],
+    ]);
+    expect(pickFavorites(products, sales).map((x) => x.id)).toEqual(["b", "c", "a"]);
+    expect(pickFavorites(products, sales, 1).map((x) => x.id)).toEqual(["b", "c"]);
   });
 });

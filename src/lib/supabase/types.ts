@@ -65,6 +65,30 @@ export type Database = {
         };
         Relationships: [];
       };
+      cash_closings: {
+        Row: {
+          card_payments: number;
+          card_sales: number;
+          cash_out: number;
+          cash_payments: number;
+          cash_sales: number;
+          closed_at: string;
+          closed_by: string | null;
+          counted_cash: number;
+          credit_sales: number;
+          day: string;
+          difference: number;
+          expected_cash: number;
+          id: string;
+          note: string | null;
+          opening_float: number;
+          orders: number;
+          revenue: number;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       categories: {
         Row: {
           created_at: string;
@@ -90,6 +114,21 @@ export type Database = {
           slug?: string;
           sort_order?: number;
         };
+        Relationships: [];
+      };
+      customer_payments: {
+        Row: {
+          amount: number;
+          cancelled_at: string | null;
+          created_by: string | null;
+          customer_id: string;
+          id: string;
+          method: "cash" | "card";
+          note: string | null;
+          paid_at: string;
+        };
+        Insert: never;
+        Update: never;
         Relationships: [];
       };
       customers: {
@@ -166,14 +205,17 @@ export type Database = {
       products: {
         Row: {
           active: boolean;
+          aliases: string;
           category_id: number | null;
           cost_per_kg: number;
           created_at: string;
           expiry_date: string | null;
           id: string;
+          image_url: string | null;
           min_stock_grams: number;
           name_ar: string;
           name_fr: string;
+          pinned: boolean;
           retail_price_per_kg: number;
           sold_by: "weight" | "unit";
           stock_grams: number;
@@ -183,14 +225,17 @@ export type Database = {
         };
         Insert: {
           active?: boolean;
+          aliases?: string;
           category_id?: number | null;
           cost_per_kg?: number;
           created_at?: string;
           expiry_date?: string | null;
           id?: string;
+          image_url?: string | null;
           min_stock_grams?: number;
           name_ar?: string;
           name_fr: string;
+          pinned?: boolean;
           retail_price_per_kg?: number;
           sold_by?: "weight" | "unit";
           stock_grams?: number;
@@ -200,14 +245,17 @@ export type Database = {
         };
         Update: {
           active?: boolean;
+          aliases?: string;
           category_id?: number | null;
           cost_per_kg?: number;
           created_at?: string;
           expiry_date?: string | null;
           id?: string;
+          image_url?: string | null;
           min_stock_grams?: number;
           name_ar?: string;
           name_fr?: string;
+          pinned?: boolean;
           retail_price_per_kg?: number;
           sold_by?: "weight" | "unit";
           stock_grams?: number;
@@ -330,6 +378,7 @@ export type Database = {
           status: "completed" | "returned" | "cancelled";
           status_changed_at: string | null;
           status_changed_by: string | null;
+          client_ref: string | null;
           subtotal: number;
           total: number;
         };
@@ -349,6 +398,7 @@ export type Database = {
           status?: "completed" | "returned" | "cancelled";
           status_changed_at?: string | null;
           status_changed_by?: string | null;
+          client_ref?: string | null;
           subtotal: number;
           total: number;
         };
@@ -368,6 +418,7 @@ export type Database = {
           status?: "completed" | "returned" | "cancelled";
           status_changed_at?: string | null;
           status_changed_by?: string | null;
+          client_ref?: string | null;
           subtotal?: number;
           total?: number;
         };
@@ -399,27 +450,36 @@ export type Database = {
         Row: {
           address: string;
           id: number;
+          logo_url: string | null;
           name: string;
           phone: string;
           receipt_footer: string;
+          setup_done: boolean;
+          receipt_width: number;
           tax_id: string;
           updated_at: string;
         };
         Insert: {
           address?: string;
           id?: number;
+          logo_url?: string | null;
           name?: string;
           phone?: string;
           receipt_footer?: string;
+          setup_done?: boolean;
+          receipt_width?: number;
           tax_id?: string;
           updated_at?: string;
         };
         Update: {
           address?: string;
           id?: number;
+          logo_url?: string | null;
           name?: string;
           phone?: string;
           receipt_footer?: string;
+          setup_done?: boolean;
+          receipt_width?: number;
           tax_id?: string;
           updated_at?: string;
         };
@@ -486,8 +546,18 @@ export type Database = {
           },
         ];
       };
+      user_settings: {
+        Row: { large_text: boolean; lang: "fr" | "ar"; updated_at: string; user_id: string };
+        Insert: { large_text?: boolean; lang?: "fr" | "ar"; updated_at?: string; user_id?: string };
+        Update: { large_text?: boolean; lang?: "fr" | "ar"; updated_at?: string; user_id?: string };
+        Relationships: [];
+      };
     };
     Views: {
+      pos_favorites: {
+        Row: { grams_30d: number | null; orders_30d: number | null; product_id: string | null };
+        Relationships: [];
+      };
       daily_sales: {
         Row: {
           card_total: number | null;
@@ -537,6 +607,49 @@ export type Database = {
     Functions: {
       analytics_sales: { Args: { p_from: string; p_to: string }; Returns: Json };
       analytics_stock: { Args: { p_from: string; p_to: string }; Returns: Json };
+      cancel_customer_payment: { Args: { p_payment_id: string }; Returns: undefined };
+      cash_closing_summary: { Args: { p_day: string }; Returns: Json };
+      save_cash_closing: {
+        Args: {
+          p_cash_out: number;
+          p_counted_cash: number;
+          p_day: string;
+          p_note?: string;
+          p_opening_float: number;
+        };
+        Returns: {
+          card_payments: number;
+          card_sales: number;
+          cash_out: number;
+          cash_payments: number;
+          cash_sales: number;
+          closed_at: string;
+          closed_by: string | null;
+          counted_cash: number;
+          credit_sales: number;
+          day: string;
+          difference: number;
+          expected_cash: number;
+          id: string;
+          note: string | null;
+          opening_float: number;
+          orders: number;
+          revenue: number;
+        };
+      };
+      record_customer_payment: {
+        Args: { p_amount: number; p_customer_id: string; p_method?: string; p_note?: string };
+        Returns: {
+          amount: number;
+          cancelled_at: string | null;
+          created_by: string | null;
+          customer_id: string;
+          id: string;
+          method: "cash" | "card";
+          note: string | null;
+          paid_at: string;
+        };
+      };
       cancel_sale: {
         Args: { p_note?: string; p_sale_id: string };
         Returns: undefined;
@@ -550,6 +663,20 @@ export type Database = {
           p_note?: string;
           p_payment_method?: string;
           p_price_type?: string;
+        };
+        Returns: Json;
+      };
+      complete_sale_once: {
+        Args: {
+          p_client_ref: string;
+          p_customer_id?: string;
+          p_customer_name?: string;
+          p_discount?: number;
+          p_items: Json;
+          p_note?: string;
+          p_payment_method?: string;
+          p_price_type?: string;
+          p_sale_date?: string;
         };
         Returns: Json;
       };

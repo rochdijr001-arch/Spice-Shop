@@ -1,7 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertTriangle, Coins, ShoppingBag, TrendingUp } from "lucide-react";
+import {
+  AlertTriangle,
+  BarChart3,
+  CheckCircle2,
+  Coins,
+  PackagePlus,
+  ShoppingBag,
+  TrendingUp,
+} from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
+  EmptyState,
   ExpiryBadge,
   head,
   Kpi,
@@ -10,6 +19,7 @@ import {
   Section,
   StockBadge,
 } from "@/components/common";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -92,6 +102,25 @@ function Dashboard() {
           month: "long",
         })}
       />
+      {isOwner && products.data?.length === 0 && (
+        <div className="mb-4">
+          <EmptyState
+            icon={PackagePlus}
+            title={tx("Bienvenue ! Commencez par vos épices", "مرحبا! ابدأ بإضافة التوابل")}
+            text={tx(
+              "Ajoutez vos produits avec leur prix au kilo, puis vendez depuis la caisse. Les chiffres apparaîtront ici.",
+              "أضف منتجاتك مع سعر الكيلو ثم بع من نقطة البيع. ستظهر الأرقام هنا.",
+            )}
+            action={
+              <Button asChild className="bg-spice">
+                <Link to="/stock" search={{ new: true }}>
+                  {tx("Ajouter un produit", "إضافة منتج")}
+                </Link>
+              </Button>
+            }
+          />
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           label={tx("Chiffre du jour", "مداخيل اليوم")}
@@ -133,41 +162,57 @@ function Dashboard() {
           }
         >
           <QueryState query={daily} rows={6}>
-            <div className="h-72" dir="ltr">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={week}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    stroke="var(--muted-foreground)"
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    stroke="var(--muted-foreground)"
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <Tooltip
-                    formatter={(v: number) => fmtDT(v)}
-                    cursor={{ fill: "var(--muted)" }}
-                    contentStyle={{
-                      borderRadius: 12,
-                      border: "1px solid var(--border)",
-                      background: "var(--card)",
-                    }}
-                  />
-                  <Bar
-                    dataKey="value"
-                    name={tx("Ventes", "المبيعات")}
-                    fill="var(--chart-1)"
-                    radius={[8, 8, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {weekTotal === 0 ? (
+              <EmptyState
+                icon={BarChart3}
+                title={tx("Pas encore de vente cette semaine", "لا مبيعات هذا الأسبوع بعد")}
+                text={tx(
+                  "Chaque vente validée à la caisse ajoute un bâton ici.",
+                  "كل عملية بيع في نقطة البيع تضيف عمودا هنا.",
+                )}
+                action={
+                  <Button asChild className="bg-spice">
+                    <Link to="/sales">{tx("Ouvrir la caisse", "فتح نقطة البيع")}</Link>
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="h-72" dir="ltr">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={week}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      stroke="var(--muted-foreground)"
+                      fontSize={12}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <YAxis
+                      stroke="var(--muted-foreground)"
+                      fontSize={12}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <Tooltip
+                      formatter={(v: number) => fmtDT(v)}
+                      cursor={{ fill: "var(--muted)" }}
+                      contentStyle={{
+                        borderRadius: 12,
+                        border: "1px solid var(--border)",
+                        background: "var(--card)",
+                      }}
+                    />
+                    <Bar
+                      dataKey="value"
+                      name={tx("Ventes", "المبيعات")}
+                      fill="var(--chart-1)"
+                      radius={[8, 8, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </QueryState>
         </Section>
         <Section
@@ -181,8 +226,21 @@ function Dashboard() {
           <QueryState query={products}>
             <ul className="space-y-3">
               {alerts.length === 0 && (
-                <li className="text-sm text-muted-foreground">
-                  {tx("Aucune alerte", "لا توجد تنبيهات")}
+                <li>
+                  <EmptyState
+                    compact
+                    icon={CheckCircle2}
+                    title={tx("Tout est en ordre", "كل شيء على ما يرام")}
+                    text={tx(
+                      "Aucun produit en stock bas ni proche de la péremption.",
+                      "لا يوجد منتج بمخزون منخفض أو قريب من انتهاء الصلاحية.",
+                    )}
+                    action={
+                      <Button asChild size="sm" variant="outline">
+                        <Link to="/stock">{tx("Voir le stock", "عرض المخزون")}</Link>
+                      </Button>
+                    }
+                  />
                 </li>
               )}
               {alerts.map((p) => (
@@ -219,9 +277,18 @@ function Dashboard() {
             </TableHeader>
             <TableBody>
               {top.data?.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={2} className="py-6 text-center text-muted-foreground">
-                    {tx("Aucune vente cette semaine", "لا مبيعات هذا الأسبوع")}
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={2} className="p-2">
+                    <EmptyState
+                      compact
+                      icon={ShoppingBag}
+                      title={tx("Aucune vente cette semaine", "لا مبيعات هذا الأسبوع")}
+                      action={
+                        <Button asChild size="sm" variant="outline">
+                          <Link to="/sales">{tx("Ouvrir la caisse", "فتح نقطة البيع")}</Link>
+                        </Button>
+                      }
+                    />
                   </TableCell>
                 </TableRow>
               )}
